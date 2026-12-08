@@ -1,4 +1,4 @@
-﻿@page "/transactions"
+@page "/transactions"
 @using PersonalFinance.Data
 @using PersonalFinance.Models
 @using Microsoft.EntityFrameworkCore
@@ -78,7 +78,7 @@
                                 </span>
                             </td>
                             <td class="text-end align-middle fw-bold">
-                                @t.OriginalAmount.ToString("N2") @t.CurrencyCode
+                                @t.Amount.ToString("N2") @t.CurrencyCode
                             </td>
                             <td class="text-end align-middle text-muted small">
                                 @t.AmountPLN.ToString("N2") PLN
@@ -122,7 +122,7 @@
                     {
                         <div class="p-3 bg-secondary bg-opacity-10 rounded">
                             <strong>@transactionToDelete.Category?.Name</strong><br />
-                            <span class="text-muted">@transactionToDelete.OriginalAmount @transactionToDelete.CurrencyCode (@transactionToDelete.Date.ToShortDateString())</span>
+                            <span class="text-muted">@transactionToDelete.Amount @transactionToDelete.CurrencyCode (@transactionToDelete.Date.ToShortDateString())</span>
                         </div>
                     }
                 </div>
@@ -135,23 +135,23 @@
     </div>
 }
 
-@if (showEditModal)
+@if (editModel is Transaction transactionDraft)
 {
     <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content bg-dark text-white border-secondary shadow-lg">
-                <EditForm Model="editModel" OnValidSubmit="HandleEditSubmit">
+                <EditForm Model="@transactionDraft" OnValidSubmit="HandleEditSubmit">
                     <DataAnnotationsValidator />
                     <div class="modal-header border-secondary">
                         <h5 class="modal-title">Edit Transaction</h5>
-                        <button type="button" class="btn-close btn-close-white" @onclick="() => showEditModal = false"></button>
+                        <button type="button" class="btn-close btn-close-white" @onclick="CloseEditModal"></button>
                     </div>
                     <div class="modal-body">
                         <div class="mb-3">
                             <label class="form-label text-muted small">Amount</label>
                             <div class="input-group">
-                                <InputNumber @bind-Value="editModel.OriginalAmount" class="form-control bg-transparent text-white border-secondary" />
-                                <InputSelect @bind-Value="editModel.CurrencyCode" class="form-select bg-transparent text-white border-secondary" style="max-width: 100px;">
+                                <InputNumber @bind-Value="transactionDraft.Amount" class="form-control bg-transparent text-white border-secondary" />
+                                <InputSelect @bind-Value="transactionDraft.CurrencyCode" class="form-select bg-transparent text-white border-secondary" style="max-width: 100px;">
                                     <option value="PLN">PLN</option>
                                     <option value="USD">USD</option>
                                     <option value="EUR">EUR</option>
@@ -162,8 +162,8 @@
 
                         <div class="mb-3">
                             <label class="form-label text-muted small">Category</label>
-                            <InputSelect @bind-Value="editModel.CategoryId" class="form-select bg-transparent text-white border-secondary">
-                                @foreach (var cat in categories.Where(c => c.IsIncome == (editModel.Type == TransactionType.Income)))
+                            <InputSelect @bind-Value="transactionDraft.CategoryId" class="form-select bg-transparent text-white border-secondary">
+                                @foreach (var cat in categories.Where(c => c.IsIncome == (transactionDraft.Type == TransactionType.Income)))
                                 {
                                     <option value="@cat.Id">@cat.Name</option>
                                 }
@@ -172,11 +172,11 @@
 
                         <div class="mb-3">
                             <label class="form-label text-muted small">Date</label>
-                            <InputDate @bind-Value="editModel.Date" class="form-control bg-transparent text-white border-secondary" />
+                            <InputDate @bind-Value="transactionDraft.Date" class="form-control bg-transparent text-white border-secondary" />
                         </div>
                     </div>
                     <div class="modal-footer border-secondary">
-                        <button type="button" class="btn btn-outline-secondary" @onclick="() => showEditModal = false">Cancel</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CloseEditModal">Cancel</button>
                         <button type="submit" class="btn btn-primary">Save Changes</button>
                     </div>
                 </EditForm>
@@ -195,8 +195,7 @@
     private bool showDeleteModal = false;
     private Transaction? transactionToDelete;
 
-    private bool showEditModal = false;
-    private Transaction editModel = new();
+    private Transaction? editModel;
     private List<Category> categories = new();
 
     protected override async Task OnInitializedAsync()
@@ -215,7 +214,7 @@
 
     private IEnumerable<Transaction> FilteredTransactions => allTransactions
         .Where(t =>
-            (string.IsNullOrEmpty(searchTerm) || t.Category.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) || t.OriginalAmount.ToString().Contains(searchTerm)) &&
+            (string.IsNullOrEmpty(searchTerm) || t.Category.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) || t.Amount.ToString().Contains(searchTerm)) &&
             (string.IsNullOrEmpty(filterType) || t.Type.ToString() == filterType) &&
             (!fromDate.HasValue || t.Date >= DateTime.SpecifyKind(fromDate.Value, DateTimeKind.Utc)) &&
             (!toDate.HasValue || t.Date <= DateTime.SpecifyKind(toDate.Value, DateTimeKind.Utc))
@@ -255,50 +254,49 @@
 
     private void OpenEditModal(Transaction t)
     {
-        editModel = new Transaction
-            {
-                Id = t.Id,
-                OriginalAmount = t.OriginalAmount,
-                CurrencyCode = t.CurrencyCode,
-                Date = t.Date,
-                CategoryId = t.CategoryId,
-                Type = t.Type,
-                AmountPLN = t.AmountPLN
-            };
-        showEditModal = true;
+        var draft = Transaction.Create(t.Type);
+        draft.Id = t.Id;
+        draft.Amount = t.Amount;
+        draft.CurrencyCode = t.CurrencyCode;
+        draft.Date = t.Date;
+        draft.CategoryId = t.CategoryId;
+        editModel = draft;
     }
+
+    private void CloseEditModal() => editModel = null;
 
     private async Task HandleEditSubmit()
     {
+        var draft = editModel;
+        if (draft is null) return;
+
         try
         {
-            var dbTransaction = await context.Transactions.FindAsync(editModel.Id);
+            var dbTransaction = await context.Transactions.FindAsync(draft.Id);
             if (dbTransaction == null) return;
 
-            var newDateUtc = DateTime.SpecifyKind(editModel.Date.Date, DateTimeKind.Utc);
+            var newDateUtc = DateTime.SpecifyKind(draft.Date.Date, DateTimeKind.Utc);
             var oldDateUtc = DateTime.SpecifyKind(dbTransaction.Date.Date, DateTimeKind.Utc);
 
             bool dateChanged = oldDateUtc != newDateUtc;
-            bool currencyChanged = dbTransaction.CurrencyCode != editModel.CurrencyCode;
-            bool amountChanged = dbTransaction.OriginalAmount != editModel.OriginalAmount;
+            bool currencyChanged = dbTransaction.CurrencyCode != draft.CurrencyCode;
+            bool amountChanged = dbTransaction.Amount != draft.Amount;
 
             if (dateChanged || currencyChanged || amountChanged)
             {
-                decimal rate = await CurrencySvc.GetRateForDateOrLatest(editModel.CurrencyCode, newDateUtc);
-                editModel.AmountPLN = editModel.OriginalAmount * rate;
+                decimal rate = await CurrencySvc.GetRateForDateOrLatest(draft.CurrencyCode, newDateUtc);
+                dbTransaction.AmountPLN = draft.Amount * rate;
             }
 
-            dbTransaction.OriginalAmount = editModel.OriginalAmount;
-            dbTransaction.CurrencyCode = editModel.CurrencyCode;
+            dbTransaction.Amount = draft.Amount;
+            dbTransaction.CurrencyCode = draft.CurrencyCode;
             dbTransaction.Date = newDateUtc;
-            dbTransaction.CategoryId = editModel.CategoryId;
-            dbTransaction.Type = editModel.Type;
-            dbTransaction.AmountPLN = editModel.AmountPLN;
+            dbTransaction.CategoryId = draft.CategoryId;
 
             await context.SaveChangesAsync();
 
             await LoadDataAsync();
-            showEditModal = false;
+            if (ReferenceEquals(editModel, draft)) CloseEditModal();
         }
         catch (Exception ex)
         {

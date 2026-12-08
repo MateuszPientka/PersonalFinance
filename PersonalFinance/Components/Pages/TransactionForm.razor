@@ -1,4 +1,4 @@
-﻿@page "/addTransaction"
+@page "/addTransaction"
 @using PersonalFinance.Data
 @using PersonalFinance.Models
 @using Microsoft.EntityFrameworkCore
@@ -30,72 +30,74 @@
         <div class="card-body p-4">
             <EditForm Model="@newTransaction" OnValidSubmit="HandleSubmit">
                 <DataAnnotationsValidator />
-                <div class="mb-4">
-                    <label class="form-label text-muted small">Transaction Type</label>
-                    <div class="btn-group w-100">
-                        <button type="button"
-                                class="btn @(newTransaction.Type == TransactionType.Expense ? "btn-outline-danger active" : "btn-outline-secondary")"
-                                @onclick="() => ChangeType(TransactionType.Expense)">
-                            <i class="bi bi-dash-circle me-1"></i> Expense
-                        </button>
-                        <button type="button"
-                                class="btn @(newTransaction.Type == TransactionType.Income ? "btn-outline-success active" : "btn-outline-secondary")"
-                                @onclick="() => ChangeType(TransactionType.Income)">
-                            <i class="bi bi-plus-circle me-1"></i> Income
-                        </button>
-                    </div>
-                </div>
-
-                <div class="row">
-                    <div class="col-md-8 mb-3">
-                        <label class="form-label text-muted small">Amount</label>
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="bi bi-cash-coin"></i></span>
-                            <InputNumber class="form-control form-control-lg no-spinner"
-                                         @bind-Value="newTransaction.OriginalAmount" step="0.01" />
+                <fieldset disabled="@isProcessing">
+                    <div class="mb-4">
+                        <label class="form-label text-muted small">Transaction Type</label>
+                        <div class="btn-group w-100">
+                            <button type="button"
+                                    class="btn @(newTransaction.Type == TransactionType.Expense ? "btn-outline-danger active" : "btn-outline-secondary")"
+                                    @onclick="() => ChangeType(TransactionType.Expense)">
+                                <i class="bi bi-dash-circle me-1"></i> Expense
+                            </button>
+                            <button type="button"
+                                    class="btn @(newTransaction.Type == TransactionType.Income ? "btn-outline-success active" : "btn-outline-secondary")"
+                                    @onclick="() => ChangeType(TransactionType.Income)">
+                                <i class="bi bi-plus-circle me-1"></i> Income
+                            </button>
                         </div>
-                        <ValidationMessage For="@(() => newTransaction.OriginalAmount)" class="text-danger small" />
                     </div>
 
-                    <div class="col-md-4 mb-3">
-                        <label class="form-label text-muted small">Currency</label>
-                        <select class="form-select form-select-lg" @bind="newTransaction.CurrencyCode">
-                            <option value="PLN">PLN</option>
-                            <option value="USD">USD</option>
-                            <option value="EUR">EUR</option>
-                            <option value="GBP">GBP</option>
+                    <div class="row">
+                        <div class="col-md-8 mb-3">
+                            <label class="form-label text-muted small">Amount</label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-cash-coin"></i></span>
+                                <InputNumber class="form-control form-control-lg no-spinner"
+                                             @bind-Value="newTransaction.Amount" step="0.01" />
+                            </div>
+                            <ValidationMessage For="@(() => newTransaction.Amount)" class="text-danger small" />
+                        </div>
+
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label text-muted small">Currency</label>
+                            <select class="form-select form-select-lg" @bind="newTransaction.CurrencyCode">
+                                <option value="PLN">PLN</option>
+                                <option value="USD">USD</option>
+                                <option value="EUR">EUR</option>
+                                <option value="GBP">GBP</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-muted small">Category</label>
+                        <select class="form-select" @bind="newTransaction.CategoryId">
+                            @foreach (var cat in filteredCategories)
+                            {
+                                <option value="@cat.Id">@cat.Name</option>
+                            }
                         </select>
                     </div>
-                </div>
 
-                <div class="mb-3">
-                    <label class="form-label text-muted small">Category</label>
-                    <select class="form-select" @bind="newTransaction.CategoryId">
-                        @foreach (var cat in filteredCategories)
+                    <div class="mb-4">
+                        <label class="form-label text-muted small">Date</label>
+                        <input type="date" class="form-control" @bind="newTransaction.Date" @bind:format="yyyy-MM-dd">
+                    </div>
+
+                    <button type="submit"
+                            class="btn btn-primary btn-lg w-100 py-3 shadow mt-3"
+                            disabled="@(isProcessing || filteredCategories.Count == 0)">
+                        @if (isProcessing)
                         {
-                            <option value="@cat.Id">@cat.Name</option>
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                            <span>Saving...</span>
                         }
-                    </select>
-                </div>
-
-                <div class="mb-4">
-                    <label class="form-label text-muted small">Date</label>
-                    <input type="date" class="form-control" @bind="newTransaction.Date" @bind:format="yyyy-MM-dd">
-                </div>
-
-                <button type="submit"
-                        class="btn btn-primary btn-lg w-100 py-3 shadow mt-3"
-                        disabled="@isProcessing">
-                    @if (isProcessing)
-                    {
-                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                        <span>Saving...</span>
-                    }
-                    else
-                    {
-                        <span>Save Transaction</span>
-                    }
-                </button>
+                        else
+                        {
+                            <span>Save Transaction</span>
+                        }
+                    </button>
+                </fieldset>
             </EditForm>
         </div>
     </div>
@@ -103,14 +105,17 @@
 
 @code {
     private bool showSuccess = false;
+    private int successVersion;
     private bool isProcessing = false;
 
-    private Transaction newTransaction = new()
-        {
-            Date = DateTime.Now,
-            Type = TransactionType.Expense,
-            CurrencyCode = "PLN"
-        };
+    private Transaction newTransaction = CreateDefaultTransaction();
+
+    private static Transaction CreateDefaultTransaction()
+    {
+        var transaction = Transaction.Create(TransactionType.Expense);
+        transaction.Date = DateTime.Now;
+        return transaction;
+    }
 
     private List<Category> allCategories = new();
     private List<Category> filteredCategories = new();
@@ -123,7 +128,13 @@
 
     private void ChangeType(TransactionType type)
     {
-        newTransaction.Type = type;
+        if (isProcessing || newTransaction.Type == type) return;
+
+        var replacement = Transaction.Create(type);
+        replacement.Amount = newTransaction.Amount;
+        replacement.Date = newTransaction.Date;
+        replacement.CurrencyCode = newTransaction.CurrencyCode;
+        newTransaction = replacement;
         FilterCategories();
     }
 
@@ -133,15 +144,12 @@
             .Where(c => c.IsIncome == (newTransaction.Type == TransactionType.Income))
             .ToList();
 
-        if (filteredCategories.Any())
-        {
-            newTransaction.CategoryId = filteredCategories.First().Id;
-        }
+        newTransaction.CategoryId = filteredCategories.FirstOrDefault()?.Id ?? 0;
     }
 
     private async Task HandleSubmit()
     {
-        if (isProcessing) return;
+        if (isProcessing || filteredCategories.Count == 0) return;
 
         isProcessing = true;
         showSuccess = false;
@@ -152,30 +160,28 @@
 
             decimal rate = await CurrencyService.GetRateForDateOrLatest(newTransaction.CurrencyCode, newTransaction.Date);
 
-            newTransaction.AmountPLN = newTransaction.OriginalAmount * rate;
+            newTransaction.AmountPLN = newTransaction.Amount * rate;
 
             context.Transactions.Add(newTransaction);
             await context.SaveChangesAsync();
 
             showSuccess = true;
-            newTransaction = new() { Date = DateTime.Now, Type = TransactionType.Expense, CurrencyCode = "PLN" };
+            newTransaction = CreateDefaultTransaction();
             FilterCategories();
-
-            isProcessing = false;
-            StateHasChanged();
-            
-            await Task.Delay(3000);
-            showSuccess = false;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error: {ex.Message}");
-            isProcessing = false;
+            return;
         }
         finally
         {
             isProcessing = false;
-            StateHasChanged();
         }
+
+        var displayedSuccess = ++successVersion;
+        StateHasChanged();
+        await Task.Delay(3000);
+        if (displayedSuccess == successVersion) showSuccess = false;
     }
 }

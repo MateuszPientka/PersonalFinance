@@ -1,4 +1,4 @@
-﻿@page "/statistics"
+@page "/statistics"
 
 @using PersonalFinance.Data
 @using PersonalFinance.Models
@@ -6,7 +6,7 @@
 @using PersonalFinance.Services
 
 @inject CurrencyService CurrencyService
-@inject AppDbContext context;
+@inject AppDbContext context
 @inject NavigationManager Nav
 
 @inject IJSRuntime JSRuntime
@@ -44,7 +44,7 @@
         <div class="card-body p-4">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h5 class="m-0"><i class="bi bi-trophy text-warning me-2"></i>Goal: <strong>@currentGoal.Name</strong></h5>
-                <button class="btn btn-sm btn-outline-warning border-0" @onclick="() => showGoalModal = true">
+                <button class="btn btn-sm btn-outline-warning border-0" @onclick="OpenGoalModal">
                     <i class="bi bi-pencil-square"></i> Edit Goal
                 </button>
             </div>
@@ -137,13 +137,17 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label small text-muted">What are you saving for?</label>
-                        <input type="text" @bind="currentGoal.Name" class="form-control bg-transparent text-white border-secondary" placeholder="e.g. New Car" />
+                        <input type="text" @bind="goalName" class="form-control bg-transparent text-white border-secondary" placeholder="e.g. New Car" />
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-muted">Target Amount (PLN)</label>
-                        <input type="number" @bind="currentGoal.TargetAmount" class="form-control bg-transparent text-white border-secondary" />
+                        <input type="number" @bind="goalTargetAmount" step="0.01" class="form-control bg-transparent text-white border-secondary" />
                     </div>
                 </div>
+                @if (goalError is not null)
+                {
+                    <div class="px-3 text-danger" role="alert">@goalError</div>
+                }
                 <div class="modal-footer border-secondary">
                     <button type="button" class="btn btn-outline-secondary" @onclick="() => showGoalModal = false">Cancel</button>
                     <button type="button" class="btn btn-warning text-dark fw-bold" @onclick="SaveGoal">Save Goal</button>
@@ -167,6 +171,9 @@
 
     private FinancialGoal currentGoal = new();
     private bool showGoalModal = false;
+    private string goalName = string.Empty;
+    private decimal? goalTargetAmount;
+    private string? goalError;
 
     private TransactionType pieChartType = TransactionType.Expense;
 
@@ -178,7 +185,7 @@
                      - allTransactions.Where(t => t.Type == TransactionType.Expense).Sum(t => t.AmountPLN);
 
         currentGoal = await context.FinancialGoals.FirstOrDefaultAsync()
-                      ?? new FinancialGoal { Name = "New Goal", TargetAmount = 1000 };
+                      ?? new FinancialGoal();
 
         var now = DateTime.UtcNow;
         DateTime startDate = GetStartDateForRange(selectedRange, now);
@@ -214,7 +221,7 @@
 
     private void UpdateSpendingInsights()
     {
-        if (!filteredTransactions.Any()) return;
+        if (filteredTransactions.Count == 0) return;
 
         var topCat = filteredTransactions
             .Where(t => t.Type == TransactionType.Expense)
@@ -227,7 +234,7 @@
         topCategoryAmount = topCat?.Total ?? 0;
 
         var expenseTransactions = filteredTransactions.Where(t => t.Type == TransactionType.Expense).ToList();
-        if (expenseTransactions.Any())
+        if (expenseTransactions.Count > 0)
         {
             var daysCount = (DateTime.UtcNow - expenseTransactions.Min(t => t.Date)).Days + 1;
             dailyAverage = expenseTransactions.Sum(t => t.AmountPLN) / daysCount;
@@ -245,25 +252,30 @@
         return Math.Round(rate, 1);
     }
 
-    private async Task LoadGoal()
+    private void OpenGoalModal()
     {
-        var goal = await context.FinancialGoals.FirstOrDefaultAsync();
-        if (goal == null)
-        {
-            currentGoal = new FinancialGoal { Name = "Set your goal!", TargetAmount = 1000 };
-        }
-        else
-        {
-            currentGoal = goal;
-        }
+        goalName = currentGoal.Name;
+        goalTargetAmount = currentGoal.TargetAmount;
+        goalError = null;
+        showGoalModal = true;
     }
 
     private async Task SaveGoal()
     {
+        try
+        {
+            currentGoal.UpdateGoal(goalName, goalTargetAmount ?? 0m);
+        }
+        catch (ArgumentException ex)
+        {
+            goalError = ex.Message;
+            return;
+        }
+
         if (currentGoal.Id == 0)
+        {
             context.FinancialGoals.Add(currentGoal);
-        else
-            context.Update(currentGoal);
+        }
 
         await context.SaveChangesAsync();
         showGoalModal = false;
@@ -281,7 +293,7 @@
 
     private async Task UpdateCharts()
     {
-        if (filteredTransactions == null || !filteredTransactions.Any()) return;
+        if (filteredTransactions.Count == 0) return;
 
         var pieData = filteredTransactions
             .Where(t => t.Type == pieChartType)

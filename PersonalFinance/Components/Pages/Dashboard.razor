@@ -1,11 +1,11 @@
-﻿@page "/"
+@page "/"
 @using PersonalFinance.Data
 @using PersonalFinance.Models
 @using Microsoft.EntityFrameworkCore
 @using PersonalFinance.Services
 
 @inject CurrencyService CurrencySvc
-@inject AppDbContext context;
+@inject AppDbContext context
 @inject NavigationManager Nav
 
 @inject IJSRuntime JSRuntime
@@ -105,7 +105,7 @@
 
 
 
-    protected override async Task LoadDataAsync()
+    private async Task LoadDataAsync()
     {
         var now = DateTime.Now;
 
@@ -137,6 +137,8 @@
     {
         if (firstRender)
         {
+            await LoadDataAsync();
+            StateHasChanged();
             await LoadWeeklyPieChart();
         }
     }
@@ -156,7 +158,7 @@
             })
             .ToListAsync();
 
-        if (data.Any())
+        if (data.Count > 0)
         {
             var labels = data.Select(d => d.Label).ToArray();
             var values = data.Select(d => d.Value).ToArray();
