@@ -16,7 +16,7 @@ namespace PersonalFinance.Services
             _http = http;
         }
 
-        public async Task<decimal> GetRateForDate(string currencyCode, DateTime date)
+        public async Task<decimal> GetRateForDateOrLatest(string currencyCode, DateTime date)
         {
             if (currencyCode == "PLN") return 1m;
 
@@ -27,9 +27,9 @@ namespace PersonalFinance.Services
         {
             if (currencyCode == "PLN") return 1m;
 
-            for (int i = 0; i < 7; i++)
+            for (int dayOffset = 0; dayOffset < 7; dayOffset++)
             {
-                DateTime checkDate = date.AddDays(-i);
+                DateTime checkDate = date.AddDays(-dayOffset);
                 string formattedDate = checkDate.ToString("yyyy-MM-dd");
 
                 var rateInDb = await _context.CurrencyRates
@@ -39,12 +39,12 @@ namespace PersonalFinance.Services
 
                 try
                 {
-                    var nbpRate = await _http.GetFromJsonAsync<NbpSingleRate>(
+                    var nbpRate = await _http.GetFromJsonAsync<NbpExchangeRateResponse>(
                         $"https://api.nbp.pl/api/exchangerates/rates/A/{currencyCode}/{formattedDate}/?format=json");
 
-                    if (nbpRate?.Rates != null && nbpRate.Rates.Any())
+                    if (nbpRate?.ExchangeRateTable != null && nbpRate.ExchangeRateTable.Any())
                     {
-                        decimal midRate = nbpRate.Rates[0].Mid;
+                        decimal midRate = nbpRate.ExchangeRateTable[0].AverageExchangeRate;
 
                         _context.CurrencyRates.Add(new CurrencyRate
                         {
@@ -74,7 +74,7 @@ namespace PersonalFinance.Services
 
             return lastAnyRate?.Rate ?? 1m;
         }
-        private class NbpSingleRate { public List<NbpRateDetails> Rates { get; set; } }
-        private class NbpRateDetails { public decimal Mid { get; set; } }
+        private class NbpExchangeRateResponse { public List<NbpRate> ExchangeRateTable { get; set; } }
+        private class NbpRate { public decimal AverageExchangeRate { get; set; } }
     }
 }

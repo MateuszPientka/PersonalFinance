@@ -23,7 +23,7 @@
                 <div class="col-md-3">
                     <label class="form-label small text-muted">Search</label>
                     <input type="text" class="form-control bg-transparent border-secondary text-white"
-                           placeholder="Category or amount..." @bind="searchTerm" @bind:event="oninput" />
+                    placeholder="Category or amount..." @bind="searchTerm" @bind:event="oninput" />
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small text-muted">Type</label>
@@ -78,7 +78,7 @@
                                 </span>
                             </td>
                             <td class="text-end align-middle fw-bold">
-                                @t.Amount.ToString("N2") @t.CurrencyCode
+                                @t.OriginalAmount.ToString("N2") @t.CurrencyCode
                             </td>
                             <td class="text-end align-middle text-muted small">
                                 @t.AmountPLN.ToString("N2") PLN
@@ -122,7 +122,7 @@
                     {
                         <div class="p-3 bg-secondary bg-opacity-10 rounded">
                             <strong>@transactionToDelete.Category?.Name</strong><br />
-                            <span class="text-muted">@transactionToDelete.Amount @transactionToDelete.CurrencyCode (@transactionToDelete.Date.ToShortDateString())</span>
+                            <span class="text-muted">@transactionToDelete.OriginalAmount @transactionToDelete.CurrencyCode (@transactionToDelete.Date.ToShortDateString())</span>
                         </div>
                     }
                 </div>
@@ -150,7 +150,7 @@
                         <div class="mb-3">
                             <label class="form-label text-muted small">Amount</label>
                             <div class="input-group">
-                                <InputNumber @bind-Value="editModel.Amount" class="form-control bg-transparent text-white border-secondary" />
+                                <InputNumber @bind-Value="editModel.OriginalAmount" class="form-control bg-transparent text-white border-secondary" />
                                 <InputSelect @bind-Value="editModel.CurrencyCode" class="form-select bg-transparent text-white border-secondary" style="max-width: 100px;">
                                     <option value="PLN">PLN</option>
                                     <option value="USD">USD</option>
@@ -201,11 +201,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadTransactions();
+        await LoadDataAsync();
         categories = await context.Categories.ToListAsync();
     }
 
-    private async Task LoadTransactions()
+    private async Task LoadDataAsync()
     {
         allTransactions = await context.Transactions
             .Include(t => t.Category)
@@ -215,13 +215,13 @@
 
     private IEnumerable<Transaction> FilteredTransactions => allTransactions
         .Where(t =>
-            (string.IsNullOrEmpty(searchTerm) || t.Category.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) || t.Amount.ToString().Contains(searchTerm)) &&
+            (string.IsNullOrEmpty(searchTerm) || t.Category.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) || t.OriginalAmount.ToString().Contains(searchTerm)) &&
             (string.IsNullOrEmpty(filterType) || t.Type.ToString() == filterType) &&
             (!fromDate.HasValue || t.Date >= DateTime.SpecifyKind(fromDate.Value, DateTimeKind.Utc)) &&
             (!toDate.HasValue || t.Date <= DateTime.SpecifyKind(toDate.Value, DateTimeKind.Utc))
         );
 
-    private void ResetFilters()
+	private void ResetFilters()
     {
         searchTerm = "";
         filterType = "";
@@ -248,7 +248,7 @@
             context.Transactions.Remove(transactionToDelete);
             await context.SaveChangesAsync();
 
-            await LoadTransactions();
+            await LoadDataAsync();
             CloseModal();
         }
     }
@@ -258,7 +258,7 @@
         editModel = new Transaction
             {
                 Id = t.Id,
-                Amount = t.Amount,
+                OriginalAmount = t.OriginalAmount,
                 CurrencyCode = t.CurrencyCode,
                 Date = t.Date,
                 CategoryId = t.CategoryId,
@@ -280,15 +280,15 @@
 
             bool dateChanged = oldDateUtc != newDateUtc;
             bool currencyChanged = dbTransaction.CurrencyCode != editModel.CurrencyCode;
-            bool amountChanged = dbTransaction.Amount != editModel.Amount;
+            bool amountChanged = dbTransaction.OriginalAmount != editModel.OriginalAmount;
 
             if (dateChanged || currencyChanged || amountChanged)
             {
-                decimal rate = await CurrencySvc.GetRateForDate(editModel.CurrencyCode, newDateUtc);
-                editModel.AmountPLN = editModel.Amount * rate;
+                decimal rate = await CurrencySvc.GetRateForDateOrLatest(editModel.CurrencyCode, newDateUtc);
+                editModel.AmountPLN = editModel.OriginalAmount * rate;
             }
 
-            dbTransaction.Amount = editModel.Amount;
+            dbTransaction.OriginalAmount = editModel.OriginalAmount;
             dbTransaction.CurrencyCode = editModel.CurrencyCode;
             dbTransaction.Date = newDateUtc;
             dbTransaction.CategoryId = editModel.CategoryId;
@@ -297,7 +297,7 @@
 
             await context.SaveChangesAsync();
 
-            await LoadTransactions();
+            await LoadDataAsync();
             showEditModal = false;
         }
         catch (Exception ex)

@@ -5,7 +5,7 @@
 @using Microsoft.EntityFrameworkCore
 @using PersonalFinance.Services
 
-@inject CurrencyService CurrencySvc
+@inject CurrencyService CurrencyService
 @inject AppDbContext context;
 @inject NavigationManager Nav
 
@@ -162,9 +162,6 @@
     private decimal dailyAverage = 0;
     private string efficiencyClass = "text-info";
 
-    private decimal goalTarget = 4000;
-    private decimal goalCurrent = 3000;
-
     private enum TimeRange { Week, Month, Year, All }
     private TimeRange selectedRange = TimeRange.Month;
 
@@ -173,7 +170,7 @@
 
     private TransactionType pieChartType = TransactionType.Expense;
 
-    private async Task LoadAnalyticsData()
+    private async Task LoadDataAsync()
     {
         var allTransactions = await context.Transactions.ToListAsync();
 
@@ -194,7 +191,7 @@
 
         filteredTransactions = await query.OrderByDescending(t => t.Date).ToListAsync();
 
-        CalculateInsights();
+        UpdateSpendingInsights();
         StateHasChanged();
     }
 
@@ -211,11 +208,11 @@
     private async Task ChangeRange(TimeRange range)
     {
         selectedRange = range;
-        await LoadAnalyticsData();
+        await LoadDataAsync();
         await UpdateCharts();
     }
 
-    private void CalculateInsights()
+    private void UpdateSpendingInsights()
     {
         if (!filteredTransactions.Any()) return;
 
@@ -270,12 +267,12 @@
 
         await context.SaveChangesAsync();
         showGoalModal = false;
-        await LoadAnalyticsData();
+        await LoadDataAsync();
     }
 
-    private async Task OnPieChartTypeChanged(ChangeEventArgs e)
+    private async Task OnPieChartTypeChanged(ChangeEventArgs changeEventArgs)
     {
-        if (Enum.TryParse<TransactionType>(e.Value?.ToString(), out var selectedType))
+        if (Enum.TryParse<TransactionType>(changeEventArgs.Value?.ToString(), out var selectedType))
         {
             pieChartType = selectedType;
             await UpdateCharts();
@@ -333,7 +330,7 @@
     {
         if (firstRender)
         {
-            await LoadAnalyticsData();
+            await LoadDataAsync();
             await UpdateCharts();
         }
     }

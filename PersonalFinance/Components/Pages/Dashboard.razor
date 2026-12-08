@@ -66,10 +66,10 @@
                             <div class="list-group-item bg-transparent border-border d-flex justify-content-between align-items-center py-3">
                                 <div class="d-flex align-items-center">
                                     <div class="category-icon-circle me-3">
-                                        <i class="bi @transaction.Category?.Icon"></i>
+                                        <i class="bi @transaction.GetCategoryIcon()"></i>
                                     </div>
                                     <div>
-                                        <p class="m-0 fw-bold">@transaction.Category?.Name</p>
+                                        <p class="m-0 fw-bold">@transaction.GetCategoryName()</p>
                                         <small class="text-muted">@transaction.Date.ToString("dd MMM yyyy")</small>
                                     </div>
                                 </div>
@@ -105,7 +105,7 @@
 
 
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task LoadDataAsync()
     {
         var now = DateTime.Now;
 
@@ -113,7 +113,8 @@
 
         var allTransactions = await context.Transactions.ToListAsync();
 
-        totalBalance = allTransactions.Sum(t => t.Type == TransactionType.Income ? t.AmountPLN : -t.AmountPLN);
+        totalBalance = allTransactions.Sum(t =>
+            t.GetBalanceImpact());
 
         var monthlyData = allTransactions.Where(t => t.Date >= firstDayOfMonth).ToList();
 
