@@ -262,25 +262,15 @@
 
     private async Task SaveGoal()
     {
-        try
-        {
-            currentGoal.UpdateGoal(goalName, goalTargetAmount ?? 0m);
-        }
-        catch (ArgumentException ex)
-        {
-            goalError = ex.Message;
-            return;
-        }
+        await currentGoal.SaveAsync(context);
 
-        if (currentGoal.Id == 0)
-        {
-            context.FinancialGoals.Add(currentGoal);
-        }
-
-        await context.SaveChangesAsync();
         showGoalModal = false;
-        await LoadDataAsync();
+        await LoadAnalyticsData();
     }
+
+
+    it LoadDataAsync();
+}
 
     private async Task OnPieChartTypeChanged(ChangeEventArgs changeEventArgs)
     {

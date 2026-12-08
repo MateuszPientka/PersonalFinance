@@ -1,29 +1,39 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
 using System.ComponentModel.DataAnnotations;
+using PersonalFinance.Data;
 
 namespace PersonalFinance.Models
 {
     public class FinancialGoal
     {
         public int Id { get; set; }
-        public string Name { get; private set; } = "New Goal";
-        public decimal TargetAmount { get; private set; } = 1000;
+        public string Name { get; set; } = "New Goal";
+        public decimal TargetAmount { get; set; }
 
-        public void UpdateGoal(string name, decimal targetAmount)
+        public async Task SaveAsync(AppDbContext context)
         {
-            if (string.IsNullOrWhiteSpace(name))
+            if (Id == 0)
             {
-                throw new ArgumentException("Goal name cannot be empty.");
+                context.FinancialGoals.Add(this);
+            }
+            else
+            {
+                context.FinancialGoals.Update(this);
             }
 
-            if (targetAmount <= 0)
-            {
-                throw new ArgumentException(
-                    "Target amount must be greater than zero.");
-            }
+            await context.SaveChangesAsync();
+        }
 
-            Name = name;
-            TargetAmount = targetAmount;
+        public static async Task<FinancialGoal?> FindAsync(
+            AppDbContext context, int id)
+        {
+            return await context.FinancialGoals.FindAsync(id);
+        }
+
+        public async Task DeleteAsync(AppDbContext context)
+        {
+            context.FinancialGoals.Remove(this);
+            await context.SaveChangesAsync();
         }
     }
 }

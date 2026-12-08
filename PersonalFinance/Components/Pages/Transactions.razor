@@ -3,6 +3,7 @@
 @using PersonalFinance.Models
 @using Microsoft.EntityFrameworkCore
 @using PersonalFinance.Services
+@using PersonalFinance.Components.DTOs
 
 @inject AppDbContext context
 @inject CurrencyService CurrencySvc
@@ -23,7 +24,7 @@
                 <div class="col-md-3">
                     <label class="form-label small text-muted">Search</label>
                     <input type="text" class="form-control bg-transparent border-secondary text-white"
-                    placeholder="Category or amount..." @bind="searchTerm" @bind:event="oninput" />
+                           placeholder="Category or amount..." @bind="searchTerm" @bind:event="oninput" />
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small text-muted">Type</label>
@@ -135,12 +136,12 @@
     </div>
 }
 
-@if (editModel is Transaction transactionDraft)
+@if (editModel is TransactionEditDto transactionDraft)
 {
     <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content bg-dark text-white border-secondary shadow-lg">
-                <EditForm Model="@transactionDraft" OnValidSubmit="HandleEditSubmit">
+                <EditForm Model="@transactionDraft" OnValidSubmit="() => HandleEditSubmit(transactionDraft)">
                     <DataAnnotationsValidator />
                     <div class="modal-header border-secondary">
                         <h5 class="modal-title">Edit Transaction</h5>
@@ -195,7 +196,6 @@
     private bool showDeleteModal = false;
     private Transaction? transactionToDelete;
 
-    private Transaction? editModel;
     private List<Category> categories = new();
 
     protected override async Task OnInitializedAsync()
@@ -220,7 +220,7 @@
             (!toDate.HasValue || t.Date <= DateTime.SpecifyKind(toDate.Value, DateTimeKind.Utc))
         );
 
-	private void ResetFilters()
+    private void ResetFilters()
     {
         searchTerm = "";
         filterType = "";
@@ -252,51 +252,54 @@
         }
     }
 
+    private TransactionEditDto? editModel;
+
     private void OpenEditModal(Transaction t)
     {
-        var draft = Transaction.Create(t.Type);
-        draft.Id = t.Id;
-        draft.Amount = t.Amount;
-        draft.CurrencyCode = t.CurrencyCode;
-        draft.Date = t.Date;
-        draft.CategoryId = t.CategoryId;
-        editModel = draft;
+        editModel = new TransactionEditDto
+            {
+                Id = t.Id,
+                Amount = t.Amount,
+                CurrencyCode = t.CurrencyCode,
+                Date = t.Date,
+                CategoryId = t.CategoryId,
+                Type = t.Type
+            };
+
     }
 
     private void CloseEditModal() => editModel = null;
 
-    private async Task HandleEditSubmit()
+    private async Task HandleEditSubmit(TransactionEditDto draft)
     {
-        var draft = editModel;
-        if (draft is null) return;
-
         try
         {
-            var dbTransaction = await context.Transactions.FindAsync(draft.Id);
-            if (dbTransaction == null) return;
+            var transaction = await context.Transactions.FindAsync(draft.Id);
+            if (transaction == null) return;
 
             var newDateUtc = DateTime.SpecifyKind(draft.Date.Date, DateTimeKind.Utc);
-            var oldDateUtc = DateTime.SpecifyKind(dbTransaction.Date.Date, DateTimeKind.Utc);
 
-            bool dateChanged = oldDateUtc != newDateUtc;
-            bool currencyChanged = dbTransaction.CurrencyCode != draft.CurrencyCode;
-            bool amountChanged = dbTransaction.Amount != draft.Amount;
+            bool dateChanged = transaction.Date.Date != newDateUtc.Date;
+            bool currencyChanged = transaction.CurrencyCode != draft.CurrencyCode;
+            bool amountChanged = transaction.Amount != draft.Amount;
 
             if (dateChanged || currencyChanged || amountChanged)
             {
-                decimal rate = await CurrencySvc.GetRateForDateOrLatest(draft.CurrencyCode, newDateUtc);
-                dbTransaction.AmountPLN = draft.Amount * rate;
+                decimal rate = await CurrencySvc.GetRateForDateOrLatest(
+                    draft.CurrencyCode, newDateUtc);
+
+                transaction.AmountPLN = draft.Amount * rate;
             }
 
-            dbTransaction.Amount = draft.Amount;
-            dbTransaction.CurrencyCode = draft.CurrencyCode;
-            dbTransaction.Date = newDateUtc;
-            dbTransaction.CategoryId = draft.CategoryId;
+            transaction.Amount = draft.Amount;
+            transaction.CurrencyCode = draft.CurrencyCode;
+            transaction.Date = newDateUtc;
+            transaction.CategoryId = draft.CategoryId;
 
             await context.SaveChangesAsync();
 
+            CloseEditModal();
             await LoadDataAsync();
-            if (ReferenceEquals(editModel, draft)) CloseEditModal();
         }
         catch (Exception ex)
         {
